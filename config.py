@@ -10,7 +10,7 @@ CAMERA_BACKEND = "DSHOW"  # Windows: DSHOW, Linux: V4L2, Mac: AVFOUNDATION
 # Set USE_ESP32 = True to use ESP32 stream instead of the local webcam.
 # You can also set CAMERA_INDEX to the stream URL directly (e.g. "http://192.168.1.100:81/stream").
 USE_ESP32 = True
-ESP32_STREAM_URL = "http://192.168.204.95:81/stream"
+ESP32_STREAM_URL = "http://192.168.135.95:81/stream"
 ESP32_RETRY_COUNT = 5
 ESP32_RETRY_DELAY = 1.0  # seconds between retry attempts
 

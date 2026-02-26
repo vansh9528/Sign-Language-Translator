@@ -12,6 +12,17 @@ import pickle
 import numpy as np
 import time
 from collections import deque, Counter
+import os
+import sys
+import subprocess
+import threading
+
+# Prefer pygame for non-blocking audio playback; fall back to OS player
+try:
+    import pygame
+    PYGAME_AVAILABLE = True
+except Exception:
+    PYGAME_AVAILABLE = False
 from config import (
     MODEL_PATH,
     STABLE_FRAMES,
@@ -63,7 +74,17 @@ def run_real_time_prediction(model):
         print(f"Using ESP32-CAM stream (URL from config)")
     
     last_prediction = ""
+    last_audio_played = ""
     stable_count = 0
+    # audio cache and pygame init (if available)
+    audio_cache = {}
+    pygame_available = PYGAME_AVAILABLE
+    if pygame_available:
+        try:
+            pygame.mixer.init()
+        except Exception as e:
+            print(f"Warning: pygame.mixer failed to init: {e}")
+            pygame_available = False
     # deque used for short-window majority smoothing to avoid sticky/incorrect labels
     prediction_buffer = deque(maxlen=STABLE_FRAMES)
     
@@ -165,6 +186,54 @@ def run_real_time_prediction(model):
             last_prediction = ""
 
         # Draw text on frame
+        # Play corresponding audio (if any) when a stable gesture is detected
+        def find_audio_for_gesture(gesture_name):
+            if not gesture_name or gesture_name == DISPLAY_ON_UNSTABLE:
+                return None
+            audio_dir = os.path.join(os.getcwd(), "Audio")
+            if not os.path.isdir(audio_dir):
+                return None
+            def normalize(s):
+                return "".join(c.lower() for c in s if c.isalnum())
+            target = normalize(gesture_name)
+            # iterate files and find best match
+            for fname in os.listdir(audio_dir):
+                name, _ext = os.path.splitext(fname)
+                if normalize(name) == target or normalize(name).startswith(target) or target in normalize(name):
+                    return os.path.join(audio_dir, fname)
+            return None
+
+        def play_audio_background(path):
+            if not path:
+                return
+            if pygame_available:
+                def _play():
+                    try:
+                        snd = audio_cache.get(path)
+                        if not snd:
+                            snd = pygame.mixer.Sound(path)
+                            audio_cache[path] = snd
+                        snd.play()
+                    except Exception as e:
+                        print(f"pygame playback error: {e}")
+                threading.Thread(target=_play, daemon=True).start()
+            else:
+                try:
+                    if os.name == "nt":
+                        os.startfile(path)
+                    else:
+                        if sys.platform == "darwin":
+                            subprocess.Popen(["open", path])
+                        else:
+                            subprocess.Popen(["xdg-open", path])
+                except Exception as e:
+                    print(f"Failed to launch external player for {path}: {e}")
+
+        audio_to_play = find_audio_for_gesture(display_text)
+        if audio_to_play and display_text != last_audio_played:
+            play_audio_background(audio_to_play)
+            last_audio_played = display_text
+
         frame = add_text_to_frame(
             frame,
             f"Gesture: {display_text}",
