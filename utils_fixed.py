@@ -12,6 +12,7 @@ import requests
 from config import (
     MIN_DETECTION_CONFIDENCE,
     MIN_TRACKING_CONFIDENCE,
+    
     MAX_NUM_HANDS,
     STATIC_IMAGE_MODE,
     CAMERA_INDEX,
